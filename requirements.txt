@@ -1,0 +1,9 @@
+cf-python
+h5pyd # for accessing remote HDF5 in cf-python 
+matplotlib
+netCDF4
+numpy
+pydap
+pyfive
+scitools-iris
+xarray
