@@ -8,6 +8,8 @@ from dotenv import load_dotenv
 
 from netCDF4 import Dataset as ncDataset
 import xarray as xr
+import pyfive
+import fsspec
 import cf 
 import iris
 
@@ -96,7 +98,25 @@ def load_remote_dataset_xarray(fpath, auth=True):
         ds = xr.open_dataset(url, engine="pydap", session=session)
 
     return ds
-    
+
+
+def remote_load_pyfive(fpath, auth=False):
+    "Tests reading a remote dataset with pyfive using fsspec."
+    fs = fsspec.filesystem("https")
+    server_url = "https://dap.ceda.ac.uk"
+
+    if auth:
+        token = get_ceda_access_token()
+        middleware_params = {"headers": {"Authorization": f"Bearer {token}"}}
+    else:
+        middleware_params = {}
+
+    url = f"{server_url}{fpath}"
+    myfile = fs.open(url, 'rb', **middleware_params)
+
+    data = pyfive.File(myfile, 'r')
+    return data
+
 
 def load_remote_dataset_cf(fpath):
     "CFpython currently does not support OPeNDAP with authentication."
@@ -135,6 +155,23 @@ def test_remote_load_xarray(with_auth=False):
     print("[INFO] Successfully loaded remote dataset with xarray.\n")
 
 
+def test_remote_load_pyfive(with_auth=False):
+    "Tests reading a remote dataset with pyfive using CEDA Auth Token."
+    if with_auth:
+        fpath = "/badc/ukcp18/data/land-cpm/uk/5km/rcp85/01/pr/mon/latest/pr_rcp85_land-cpm_uk_5km_01_mon_200012-202011.nc"
+        var_id = "pr"
+    else:
+        fpath = "/neodc/esacci/sea_surface_salinity/data/v05.5/GLOBALv5.5/7days/2023/ESACCI-SEASURFACESALINITY-L4-SSS-GLOBAL-MERGED_OI_7DAY_RUNNINGMEAN_DAILY_0.25deg-20230101-fv5.5.nc"
+        var_id = "sss"
+
+    print(f"[INFO] Testing loading remote dataset as xarray from: {fpath} (auth={with_auth})")
+    ds = remote_load_pyfive(fpath, auth=with_auth)
+    assert isinstance(ds, pyfive.File)
+    assert f"/{var_id}" in ds
+
+    print("[INFO] Successfully loaded remote dataset with xarray.\n")
+
+
 def test_remote_load_cf():
     "Tests reading an open remote dataset with cfpython."
     fpath = "/badc/rapid/data/Hoskins_Rapid1_Round2/xcth/sice.winter.1986.nc"
@@ -155,12 +192,18 @@ def run_tests():
     test_remote_load_xarray(with_auth=True)
     print("[INFO] Test 3 passed - xarray remote load with CEDA Auth Token.\n---\n")
 
+    test_remote_load_pyfive(with_auth=False)
+    print("[INFO] Test 4 passed - pyfive remote load without authentication.\n---\n")
+
+    test_remote_load_pyfive(with_auth=True)
+    print("[INFO] Test 5 passed - pyfive remote load with CEDA Auth Token.\n---\n")
+
     try:
         test_remote_load_cf()
     except Exception as e:
-        print(f"[WARNING] Could not load remote dataset with cfpython (EXPECTED)")
+        print("[WARNING] Test 6 failed - Could not load remote dataset with cfpython (EXPECTED)\n--\n")
 
-    print("[INFO] All tests complete.")
+    print("[INFO] 6 tests completed. 1 failed as expected.")
 
 
 if __name__ == "__main__":
